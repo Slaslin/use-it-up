@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use-It-Up — Pantry Expiry Radar</title>
+<meta name="description" content="See what expires first, cook it first, waste less.">
+<style>
+:root{--bg:#0f1712;--card:#18241c;--ink:#eef6ef;--mut:#9db8a6;--acc:#7ee08a;--warn:#ffb454;--bad:#ff6b6b;--line:#2a3d30}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:40px;margin:0} .sub{color:var(--mut);margin:8px 0 22px}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:18px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 5px}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0d140f;color:var(--ink)}
+button{background:var(--acc);color:#0b140d;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.stat b{font-size:28px;display:block}.stat span{color:var(--mut);font-size:13px}
+.item{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line)}
+.urgent{color:var(--bad)} .soon{color:var(--warn)} .ok{color:var(--acc)}
+small{color:var(--mut)} .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#plan{white-space:pre-wrap;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🥑 Use-It-Up</h1>
+  <p class="sub">Your pantry expiry radar. See what expires first, cook it first, waste less — no account, works offline in your browser.</p>
+  <div class="stats">
+    <div class="card stat"><b id="sTotal">0</b><span>items tracked</span></div>
+    <div class="card stat"><b id="sUrgent">0</b><span>use within 2 days</span></div>
+    <div class="card stat"><b id="sSaved">$0</b><span>value rescued</span></div>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <h2>Add an item</h2>
+      <label>Name</label><input id="name" placeholder="e.g. Greek yogurt">
+      <label>Category</label>
+      <select id="cat"><option>Dairy</option><option>Produce</option><option>Meat &amp; fish</option><option>Bakery</option><option>Pantry</option><option>Frozen</option></select>
+      <label>Expires in (days)</label><input id="days" type="number" min="0" value="3">
+      <label>Approx. value ($)</label><input id="value" type="number" min="0" step="0.5" value="4">
+      <div class="row"><button id="add">Add to radar</button><button class="ghost" id="seed">Load demo pantry</button></div>
+      <h2 style="margin-top:26px">Tonight's use-it-up plan</h2>
+      <div id="plan">Add items and I'll rank what to cook first.</div>
+      <div class="row"><button class="ghost" id="makePlan">Build tonight's plan</button></div>
+    </section>
+    <section class="card">
+      <h2>Expiry radar</h2>
+      <div id="list"></div>
+    </section>
+  </div>
+  <p><small>Built for the AWS Amplify “Amplify Your Ideas” hackathon · Category: Daily Life Enhancement · Data stays in your browser (localStorage).</small></p>
+</div>
+<script>
+const KEY='useitup-items-v1';
+const ideas={Dairy:'whisk into a sauce, smoothie or overnight oats',Produce:'chop into a stir-fry, soup or salad', 'Meat & fish':'cook tonight — freeze leftovers in portions',Bakery:'toast it, or turn into croutons / bread pudding',Pantry:'build a grain bowl or curry around it',Frozen:'defrost in the fridge for tomorrow'};
+let items=JSON.parse(localStorage.getItem(KEY)||'[]');
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(KEY,JSON.stringify(items))}
+function cls(d){return d<=1?'urgent':d<=3?'soon':'ok'}
+function label(d){return d<0?'expired':d===0?'today':d===1?'tomorrow':'in '+d+' days'}
+function render(){
+  items.sort((a,b)=>a.days-b.days);
+  $('sTotal').textContent=items.length;
+  $('sUrgent').textContent=items.filter(i=>i.days<=2).length;
+  $('sSaved').textContent='$'+items.filter(i=>i.rescued).reduce((s,i)=>s+ +i.value,0).toFixed(0);
+  $('list').innerHTML=items.length?items.map((i,idx)=>`
+    <div class="item"><div><b>${i.name}</b> <span class="badge ${cls(i.days)}">${label(i.days)}</span><br>
+    <small>${i.cat} · $${(+i.value).toFixed(2)} · ${ideas[i.cat]||''}</small></div>
+    <div class="row" style="margin:0">
+      ${i.rescued?'<span class="badge ok">rescued ✓</span>':`<button class="ghost" onclick="rescue(${idx})">Used it</button>`}
+      <button class="ghost" onclick="del(${idx})">✕</button>
+    </div></div>`).join(''):'<p><small>Nothing tracked yet — add an item or load the demo pantry.</small></p>';
+}
+window.rescue=i=>{items[i].rescued=true;save();render()};
+window.del=i=>{items.splice(i,1);save();render()};
+$('add').onclick=()=>{
+  const name=$('name').value.trim(); if(!name)return alert('Give the item a name');
+  items.push({name,cat:$('cat').value,days:+$('days').value,value:+$('value').value,rescued:false});
+  $('name').value='';save();render();
+};
+$('seed').onclick=()=>{
+  items=[{name:'Greek yogurt',cat:'Dairy',days:1,value:5},{name:'Spinach',cat:'Produce',days:2,value:3},
+  {name:'Chicken breast',cat:'Meat & fish',days:1,value:9},{name:'Sourdough loaf',cat:'Bakery',days:3,value:6},
+  {name:'Cherry tomatoes',cat:'Produce',days:4,value:4},{name:'Frozen peas',cat:'Frozen',days:30,value:2}]
+  .map(i=>({...i,rescued:false}));save();render();
+};
+$('makePlan').onclick=()=>{
+  const top=items.filter(i=>!i.rescued).sort((a,b)=>a.days-b.days).slice(0,3);
+  $('plan').textContent=top.length?top.map((i,n)=>`${n+1}. ${i.name} (${label(i.days)}) — ${ideas[i.cat]}.`).join('\n')
+    +'\n\nRescue value tonight: $'+top.reduce((s,i)=>s+ +i.value,0).toFixed(2):'All clear — nothing urgent.';
+};
+render();
+</script>
+</body>
+</html>
